@@ -3,13 +3,16 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
+      "$ignoreUnknownInstances": true,
       "$path": "src/shared"
     },
     "ServerScriptService": {
+      "$ignoreUnknownInstances": true,
       "$path": "src/server"
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
+        "$ignoreUnknownInstances": true,
         "$path": "src/client"
       }
     }
