@@ -11,8 +11,8 @@ local GhostConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChil
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 
 -- ===== НАСТРОЙКИ =====
-local REQUIRE_SENSITIVITY = false -- true = нельзя ловить в зоне, пока не хватает Чувствительности
-                                   -- (пока выключено: тренировки ещё нет)
+local REQUIRE_SENSITIVITY = true  -- true = нельзя ловить в зоне, пока не хватает Чувствительности
+                                   -- (её качают на тренировочном манекене)
 local PAD_NAME = "ReleasePad"     -- имя бруска-площадки в Workspace.Zones
 local MIN_FIRE_INTERVAL = 0.07    -- защита от спама запросами (сек)
 local MAX_TICK_GAP = 0.3          -- пауза дольше этой = луч включили заново
@@ -49,6 +49,7 @@ local bagUpdate = getRemote("BagUpdate")         -- сервер -> клиент
 local releaseRemote = getRemote("ReleaseGhost")  -- клиент -> сервер: "брось сущность из мешка на площадку"
 local takeBackRemote = getRemote("TakeBackGhost") -- клиент -> сервер: "забери сущность с площадки в мешок"
 local notifyRemote = getRemote("Notify")         -- сервер -> клиент: короткое сообщение на экран
+local indexUpdate = getRemote("IndexUpdate")     -- сервер -> клиент: что открыто в Индексе
 
 -- Другие скрипты (магазин) просят обновить мешок через это событие
 local syncBagEvent = Instance.new("BindableEvent")
@@ -119,6 +120,7 @@ local function syncBag(player: Player)
 		table.insert(padItems, describe(entry))
 	end
 	bagUpdate:FireClient(player, bagItems, stats.BagCapacity, padItems, stats.PadSlots)
+	indexUpdate:FireClient(player, data.Index)
 end
 
 syncBagEvent.Event:Connect(syncBag)
@@ -257,6 +259,29 @@ local function getGhost(part: Instance): Model?
 	return nil
 end
 
+-- Эффект поимки: призрак уменьшается и улетает в линзу фонаря, потом исчезает
+local function suckIn(ghost: Model, target: BasePart?)
+	task.spawn(function()
+		local steps = 8
+		local startPivot = ghost:GetPivot()
+		local rotation = startPivot.Rotation
+		local startPos = startPivot.Position
+		local baseScale = ghost:GetScale()
+
+		for i = 1, steps do
+			if not ghost.Parent then
+				return
+			end
+			local alpha = i / steps
+			local goal = if target and target.Parent then target.Position else startPos
+			ghost:PivotTo(CFrame.new(startPos:Lerp(goal, alpha * alpha)) * rotation)
+			ghost:ScaleTo(math.max(baseScale * (1 - alpha), 0.01))
+			task.wait(0.04)
+		end
+		ghost:Destroy()
+	end)
+end
+
 -- Призрак пойман: роллим редкость и модификатор (с учётом удачи) и кладём в мешок
 local function catchGhost(player: Player, ghost: Model)
 	if ghost:GetAttribute("Caught") then
@@ -282,6 +307,18 @@ local function catchGhost(player: Player, ghost: Model)
 	local rarity = GhostConfig.RollRarity(stats.Luck)
 	local modifier = GhostConfig.RollModifier(stats.Luck)
 
+	-- Индекс: первая поимка этого типа и редкости даёт бонус
+	local typeName = ghost:GetAttribute("Type") or "Ghost"
+	local indexKey = typeName .. ":" .. rarity.Name
+	local isNew = not data.Index[indexKey]
+	if isNew then
+		data.Index[indexKey] = true
+		local reward = math.floor(rarity.Income * GhostConfig.DiscoveryRewardMult)
+		data.Money += reward
+		PlayerData.Publish(player)
+		notify(player, ("Новая запись в Индексе! +%d монет"):format(reward))
+	end
+
 	local zone = GhostConfig.Zones[ghost:GetAttribute("Zone")]
 	local income = rarity.Income
 		* (if zone then zone.IncomeMult else 1)
@@ -304,10 +341,14 @@ local function catchGhost(player: Player, ghost: Model)
 		Odds = math.max(1, math.floor(100 / rarity.Chance + 0.5)),
 		ModifierName = if modifier then modifier.DisplayName else nil,
 		Income = income,
+		IsNew = isNew,
 	})
 	syncBag(player)
 
-	ghost:Destroy() -- спавнер заметит и создаст нового
+	-- Втягиваем призрака в линзу фонаря (спавнер заметит исчезновение и создаст нового)
+	local tool = player.Character and player.Character:FindFirstChildOfClass("Tool")
+	local lens = tool and (tool:FindFirstChild("Lens") or tool:FindFirstChild("Handle"))
+	suckIn(ghost, if lens and lens:IsA("BasePart") then lens else nil)
 end
 
 -- ===== ИГРОКИ =====
@@ -440,6 +481,8 @@ beamFire.OnServerEvent:Connect(function(player, aimPoint)
 		-- Зона может требовать прокачанную Чувствительность
 		local zone = GhostConfig.Zones[hit:GetAttribute("Zone")]
 		if REQUIRE_SENSITIVITY and zone and (data.Sensitivity or 0) < (zone.RequiredSensitivity or 0) then
+			notifyThrottled(player, data, ("Нужна Чувствительность %d (у тебя %d). Потренируйся на манекене!")
+				:format(zone.RequiredSensitivity, data.Sensitivity or 0))
 			beamResult:FireClient(player, nil)
 			return
 		end

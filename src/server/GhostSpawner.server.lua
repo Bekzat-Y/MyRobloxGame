@@ -373,6 +373,11 @@ RunService.Heartbeat:Connect(function(rawDt)
 	for ghost, data in pairs(activeGhosts) do
 		local pos = ghost:GetPivot().Position
 
+		-- Пойманный призрак (его сейчас затягивает в фонарь) не двигаем
+		if ghost:GetAttribute("Caught") then
+			continue
+		end
+
 		-- Бросок из мешка: летит по дуге, потом переходит на обычную траекторию
 		if data.Throw then
 			local throw = data.Throw
@@ -443,8 +448,19 @@ for zoneName, zone in pairs(GhostConfig.Zones) do
 
 	task.spawn(function()
 		while true do
-			if countAlive(zoneName) < zone.MaxGhosts then
-				spawnGhost(zoneName, zone, zonePart)
+			-- Зоны события работают, только пока идёт это событие
+			local open = not zone.EventOnly or workspace:GetAttribute("ActiveEvent") == zone.EventOnly
+			if open then
+				if countAlive(zoneName) < zone.MaxGhosts then
+					spawnGhost(zoneName, zone, zonePart)
+				end
+			else
+				-- Событие закончилось: свободные призраки исчезают (выпущенные игроками остаются)
+				for ghost, data in pairs(activeGhosts) do
+					if data.Zone == zoneName then
+						ghost:Destroy()
+					end
+				end
 			end
 			task.wait(zone.RespawnTime)
 		end

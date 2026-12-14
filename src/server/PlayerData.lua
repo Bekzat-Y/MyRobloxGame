@@ -16,7 +16,7 @@ local AUTOSAVE_INTERVAL = 60
 -- сохрани игру в Roblox и поставь true.
 local USE_DATASTORE_IN_STUDIO = false
 -- Что сохраняется между заходами (остальное живёт только в текущей сессии)
-local PERSISTENT_KEYS = { "Money", "Upgrades", "Skins", "EquippedSkin", "Bag", "Pad", "NextId", "Receipts" }
+local PERSISTENT_KEYS = { "Money", "Upgrades", "Skins", "EquippedSkin", "Bag", "Pad", "NextId", "Receipts", "Sensitivity", "Index" }
 
 local store = DataStoreService:GetDataStore(STORE_NAME)
 
@@ -36,6 +36,8 @@ local function defaultPersistent()
 		Bag = {},      -- сущности в мешке
 		Pad = {},      -- сущности на площадке (приносят монеты)
 		NextId = 1,
+		Sensitivity = 0, -- "Чувствительность": качается на манекене, открывает дальние зоны
+		Index = {},      -- что уже поймано: ключи вида "Angel:Rare"
 		Receipts = {}, -- номера обработанных покупок за Robux (защита от двойной выдачи)
 	}
 end
@@ -144,6 +146,12 @@ function PlayerData.GetStats(player: Player)
 		luck *= (potion and potion.LuckMult) or 1
 	end
 
+	-- Во время события удача растёт у всех (EventService ставит атрибут)
+	local eventLuck = workspace:GetAttribute("EventLuck")
+	if eventLuck then
+		luck *= eventLuck
+	end
+
 	return {
 		Damage = GhostConfig.UpgradeValue("Damage", up.Damage or 0),
 		Range = GhostConfig.UpgradeValue("Range", up.Range or 0),
@@ -180,6 +188,7 @@ function PlayerData.Publish(player: Player)
 	player:SetAttribute("Range", stats.Range)
 	player:SetAttribute("BreakAngle", stats.BreakAngle)
 	player:SetAttribute("Skin", data.EquippedSkin)
+	player:SetAttribute("Sensitivity", data.Sensitivity)
 end
 
 -- ===== СКИНЫ =====

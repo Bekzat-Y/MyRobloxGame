@@ -12,6 +12,7 @@ GhostConfig.TypeNames = {
 	Ordinary = "Обычный призрак",
 	Angel = "Ангел",
 	Demon = "Демон",
+	Snowman = "Снежный дух",
 }
 
 -- ===== ЗОНЫ =====
@@ -46,6 +47,18 @@ GhostConfig.Zones = {
 		IncomeMult = 100,
 	},
 
+	-- Сезонная зона: призраки появляются только во время события EventOnly (см. GhostConfig.Events)
+	SnowZone = {
+		DisplayName = "Снежная долина",
+		ModelName = "Snowman",
+		EventOnly = "Blizzard",
+		RequiredSensitivity = 0,
+		MaxGhosts = 10,
+		RespawnTime = 3,
+		GhostStamina = 100,
+		IncomeMult = 50,
+	},
+
 	-- Площадка выпуска: сюда игроки "бросают" сущностей из мешка, и они приносят монеты.
 	-- Сами призраки тут не появляются (AutoSpawn = false). Выпущенных ловить нельзя.
 	ReleasePad = {
@@ -55,6 +68,32 @@ GhostConfig.Zones = {
 		GhostStamina = 20,
 		IncomeMult = 1,
 	},
+}
+
+-- ===== ТРЕНИРОВОЧНЫЙ МАНЕКЕН (прокачивает Чувствительность) =====
+GhostConfig.Training = {
+	DummyName = "TrainingDummy",  -- имя манекена в Workspace (если его нет, WorldSetup создаст)
+	GainPerHit = 1,               -- сколько Чувствительности даёт один клик
+	MaxHitsPerSecond = 8,         -- защита от автокликеров
+	MaxDistance = 30,             -- дальше этого от манекена тренировка отключается
+}
+
+-- ===== СОБЫТИЯ =====
+-- Расписание одинаково на всех серверах (считается по времени): событие идёт первые Duration секунд
+-- каждого цикла длиной Interval. Для проверки поставь, например, Interval = 300, Duration = 120.
+GhostConfig.Events = {
+	{ Id = "Blizzard", DisplayName = "Метель", Interval = 1800, Duration = 300, LuckMult = 2 },
+}
+
+-- ===== ИНДЕКС =====
+-- За каждую НОВУЮ запись (тип + редкость) игрок получает: доход редкости * это число монет
+GhostConfig.DiscoveryRewardMult = 30
+
+-- ===== ЗВУКИ =====
+-- Вставь сюда ID звуков из Creator Store (в виде "rbxassetid://123456"). Пока пусто, звуков нет.
+GhostConfig.Sounds = {
+	Roll = "",    -- когда крутится ролл редкости
+	Reveal = "",  -- когда показан результат
 }
 
 -- ===== ОРУЖИЕ =====
@@ -178,6 +217,27 @@ function GhostConfig.UpgradeValue(id: string, level: number): number
 		return GhostConfig.PadSlots + up.PerLevel * level
 	end
 	return 0
+end
+
+-- Типы сущностей по порядку (для Индекса): обычные зоны по возрастанию сложности, потом событийные
+function GhostConfig.GetTypeList()
+	local list = {}
+	for zoneName, zone in pairs(GhostConfig.Zones) do
+		if zone.ModelName then
+			table.insert(list, {
+				Type = zone.ModelName,
+				Zone = zoneName,
+				Order = (if zone.EventOnly then 100000 else 0) + (zone.RequiredSensitivity or 0),
+			})
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.Order ~= b.Order then
+			return a.Order < b.Order
+		end
+		return a.Type < b.Type
+	end)
+	return list
 end
 
 -- Ролл редкости. luck = множитель удачи (1 = без бонуса).

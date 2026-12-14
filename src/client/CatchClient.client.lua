@@ -6,7 +6,9 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Debris = game:GetService("Debris")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -52,6 +54,21 @@ local function getBeamColor(now: number): Color3
 	return BEAM_COLOR
 end
 
+-- На телефоне нет курсора, поэтому целимся центром экрана (там рисуется прицел)
+local isTouchAim = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+
+local function playSound(soundId: string?)
+	if not soundId or soundId == "" then
+		return
+	end
+	local sound = Instance.new("Sound")
+	sound.SoundId = soundId
+	sound.Volume = 0.6
+	sound.Parent = SoundService
+	sound:Play()
+	Debris:AddItem(sound, 6)
+end
+
 local firing = false
 local lastSend = 0
 local targetGhost: Model? = nil
@@ -87,8 +104,8 @@ end)
 -- Точка в мире под курсором (игнорируя своего персонажа)
 local function getAimPoint(): Vector3
 	local camera = workspace.CurrentCamera
-	local mouse = UserInputService:GetMouseLocation()
-	local ray = camera:ViewportPointToRay(mouse.X, mouse.Y)
+	local screenPos = if isTouchAim then camera.ViewportSize / 2 else UserInputService:GetMouseLocation()
+	local ray = camera:ViewportPointToRay(screenPos.X, screenPos.Y)
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -117,6 +134,63 @@ local function getBeamStart(): Vector3?
 
 	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm") or root
 	return hand.Position
+end
+
+-- ===== УПРАВЛЕНИЕ ДЛЯ ТЕЛЕФОНА: кнопка "ЛОВИ" и прицел в центре экрана =====
+if UserInputService.TouchEnabled then
+	local touchGui = Instance.new("ScreenGui")
+	touchGui.Name = "TouchControls"
+	touchGui.ResetOnSpawn = false
+	touchGui.Parent = playerGui
+
+	local fireButton = Instance.new("TextButton")
+	fireButton.AnchorPoint = Vector2.new(1, 1)
+	fireButton.Position = UDim2.new(1, -30, 1, -130)
+	fireButton.Size = UDim2.fromOffset(110, 110)
+	fireButton.BackgroundColor3 = Color3.fromRGB(60, 160, 255)
+	fireButton.BackgroundTransparency = 0.15
+	fireButton.Font = Enum.Font.FredokaOne
+	fireButton.TextSize = 24
+	fireButton.TextColor3 = Color3.new(1, 1, 1)
+	fireButton.Text = "ЛОВИ"
+	fireButton.AutoButtonColor = true
+	fireButton.Parent = touchGui
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = fireButton
+
+	-- Держишь кнопку, пока ловишь
+	fireButton.InputBegan:Connect(function(input)
+		local kind = input.UserInputType
+		if (kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1) and getEquippedWeaponTool() then
+			firing = true
+		end
+	end)
+	fireButton.InputEnded:Connect(function(input)
+		local kind = input.UserInputType
+		if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then
+			firing = false
+		end
+	end)
+
+	-- Прицел в центре экрана
+	local crosshair = Instance.new("Frame")
+	crosshair.AnchorPoint = Vector2.new(0.5, 0.5)
+	crosshair.Position = UDim2.fromScale(0.5, 0.5)
+	crosshair.Size = UDim2.fromOffset(34, 34)
+	crosshair.BackgroundTransparency = 1
+	crosshair.Parent = touchGui
+
+	local ring = Instance.new("UIStroke")
+	ring.Color = Color3.fromRGB(255, 255, 255)
+	ring.Thickness = 2
+	ring.Transparency = 0.2
+	ring.Parent = crosshair
+
+	local ringCorner = Instance.new("UICorner")
+	ringCorner.CornerRadius = UDim.new(1, 0)
+	ringCorner.Parent = crosshair
 end
 
 -- ===== ЛУЧ: изогнутая линия из маленьких неоновых кусочков (виден только тебе) =====
@@ -296,21 +370,44 @@ local function setLabel(label: TextLabel, text: string, color: Color3)
 	label.TextStrokeTransparency = 0
 end
 
+local ROLL_TIME = 0.9 -- сколько секунд "крутится" ролл
+
 ghostCaught.OnClientEvent:Connect(function(info)
 	popupToken += 1
 	local myToken = popupToken
 
+	playSound(GhostConfig.Sounds.Roll)
+
+	-- Прокрутка: названия редкостей быстро сменяют друг друга
+	popupScale.Scale = 0.6
+	TweenService:Create(popupScale, TweenInfo.new(0.2), { Scale = 1 }):Play()
+	modifierLabel.TextTransparency = 1
+	modifierLabel.TextStrokeTransparency = 1
+	setLabel(oddsLabel, "[1 в ?]", Color3.fromRGB(200, 160, 255))
+
+	local rollEnd = os.clock() + ROLL_TIME
+	while os.clock() < rollEnd do
+		if myToken ~= popupToken then
+			return
+		end
+		local random = GhostConfig.Rarities[math.random(#GhostConfig.Rarities)]
+		setLabel(nameLabel, random.DisplayName, random.Color)
+		task.wait(0.07)
+	end
+	if myToken ~= popupToken then
+		return
+	end
+
+	-- Результат
+	playSound(GhostConfig.Sounds.Reveal)
 	setLabel(oddsLabel, ("[1 в %d]"):format(info.Odds), Color3.fromRGB(200, 160, 255))
 	setLabel(nameLabel, info.RarityName, info.Color)
 	if info.ModifierName then
 		setLabel(modifierLabel, info.ModifierName, Color3.fromRGB(255, 220, 90))
-	else
-		modifierLabel.TextTransparency = 1
-		modifierLabel.TextStrokeTransparency = 1
 	end
 
 	-- Эффект "выпрыгивания"
-	popupScale.Scale = 0.4
+	popupScale.Scale = 0.5
 	TweenService:Create(popupScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 
 	-- Через пару секунд плавно прячем (если за это время не выпал новый призрак)
