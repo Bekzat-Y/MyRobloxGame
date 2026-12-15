@@ -25,4 +25,13 @@ if MapConfig.ApplyLighting then
 	Lighting.OutdoorAmbient = settings.OutdoorAmbient
 end
 
-MapBuilder.Build(false)
+if workspace:FindFirstChild("BakedMap") then
+	-- Есть запечённая карта (ты правишь её руками), поэтому по коду не строим
+	local generated = workspace:FindFirstChild("GeneratedMap")
+	if generated then
+		generated:Destroy()
+	end
+	print("MapService: найдена запечённая карта BakedMap, автоматическая генерация отключена.")
+else
+	MapBuilder.Build(false)
+end

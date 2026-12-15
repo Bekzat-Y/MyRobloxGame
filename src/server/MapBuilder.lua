@@ -9,6 +9,13 @@
 --     require(game.ServerScriptService.MapBuilder).Clear()
 -- Предпросмотр помечен как "не сохранять", в файл игры он не попадает.
 --
+-- ЗАПЕКАНИЕ (чтобы править карту руками в редакторе):
+--     require(game.ServerScriptService.MapBuilder).Bake()
+-- Создаст в игре обычные объекты: Workspace.BakedMap (пол, дорога, заборы, ворота, декор),
+-- а также бруски зон и манекен. Они сохраняются в файл игры, их можно двигать, удалять и дополнять.
+-- Когда BakedMap есть, при запуске игры карта по коду уже НЕ строится.
+-- Пересобрать с нуля (все твои правки BakedMap пропадут!):  .Bake(true)   Убрать:  .RemoveBaked()
+--
 -- Защита своих участков: поставь в Workspace деталь с именем, которое начинается с
 --   NoDecor  (например NoDecor_Castle)  = тут не будет деревьев и прочего декора и забора
 --   NoFloor  (например NoFloor_Castle)  = тут не будет плиток пола
@@ -23,6 +30,7 @@ local MapConfig = require(configFolder:WaitForChild("MapConfig"))
 local MapBuilder = {}
 
 local FOLDER_NAME = "GeneratedMap"
+local BAKED_NAME = "BakedMap"
 local GROUND_Y = 0.05 -- высота верхней грани плиток пола
 
 -- ===== ПРИМИТИВЫ =====
@@ -448,11 +456,14 @@ function MapBuilder.Clear()
 	end
 end
 
-function MapBuilder.Build(preview: boolean?)
-	MapBuilder.Clear()
+local function buildMap(folderName: string, preview: boolean)
+	local previous = workspace:FindFirstChild(folderName)
+	if previous then
+		previous:Destroy()
+	end
 
 	local root = Instance.new("Folder")
-	root.Name = FOLDER_NAME
+	root.Name = folderName
 	if preview then
 		root.Archivable = false -- предпросмотр не сохраняется в файл игры
 	end
@@ -568,8 +579,35 @@ function MapBuilder.Build(preview: boolean?)
 		end
 	end
 
-	print(("MapBuilder: готово. Плиток: %d, предметов декора: %d, частей забора: %d%s"):format(
-		tiles, decor, fences, if preview then " (предпросмотр)" else ""))
+	print(("MapBuilder: готово (%s). Плиток: %d, предметов декора: %d, частей забора: %d%s"):format(
+		folderName, tiles, decor, fences, if preview then ", предпросмотр" else ""))
+end
+
+-- Карта по коду: при запуске игры и для предпросмотра в редакторе
+function MapBuilder.Build(preview: boolean?)
+	buildMap(FOLDER_NAME, preview == true)
+end
+
+-- Запекание: превращает карту в обычные объекты, которые можно править руками
+function MapBuilder.Bake(force: boolean?)
+	if workspace:FindFirstChild(BAKED_NAME) and not force then
+		warn("MapBuilder: папка BakedMap уже есть, поэтому ничего не сделано. "
+			.. "Bake(true) пересоздаст её, но все твои ручные правки пропадут. Чтобы убрать запечённую карту: RemoveBaked().")
+		return
+	end
+
+	MapBuilder.Clear() -- убираем предпросмотр, чтобы не было двойной карты
+	require(script.Parent:WaitForChild("WorldBuilder")).Ensure() -- бруски зон и манекен тоже становятся обычными объектами
+	buildMap(BAKED_NAME, false)
+	print("MapBuilder: карта запечена в Workspace.BakedMap. Правь её как обычные детали, при запуске игры она будет использоваться как есть.")
+end
+
+function MapBuilder.RemoveBaked()
+	local baked = workspace:FindFirstChild(BAKED_NAME)
+	if baked then
+		baked:Destroy()
+		print("MapBuilder: BakedMap удалена, при запуске игры карта снова строится кодом.")
+	end
 end
 
 return MapBuilder
