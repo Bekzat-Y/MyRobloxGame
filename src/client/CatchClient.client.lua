@@ -370,7 +370,7 @@ local function setLabel(label: TextLabel, text: string, color: Color3)
 	label.TextStrokeTransparency = 0
 end
 
-local ROLL_TIME = 1.3 -- сколько секунд "крутится" ролл
+local ROLL_TIME = 0.9 -- сколько секунд "крутится" ролл
 
 ghostCaught.OnClientEvent:Connect(function(info)
 	popupToken += 1

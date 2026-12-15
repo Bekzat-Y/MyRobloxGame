@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GhostConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GhostConfig"))
+local MapConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("MapConfig"))
 
 -- Где появятся бруски (относительно центра карты). Подвинь под свою карту.
 local LAYOUT = {
@@ -14,6 +15,14 @@ local LAYOUT = {
 	SnowZone = { Position = Vector3.new(200, 0.5, -80), Size = Vector3.new(80, 1, 80), Color = Color3.fromRGB(190, 225, 255) },
 	ReleasePad = { Position = Vector3.new(0, 0.5, 80), Size = Vector3.new(50, 1, 50), Color = Color3.fromRGB(80, 140, 255) },
 }
+
+-- Положение и размер брусков берём из MapConfig, чтобы карта и бруски всегда совпадали
+for name, brick in pairs(MapConfig.ZoneBricks) do
+	if LAYOUT[name] then
+		LAYOUT[name].Position = brick.Position
+		LAYOUT[name].Size = brick.Size
+	end
+end
 
 local zonesFolder = workspace:FindFirstChild("Zones")
 if not zonesFolder then
@@ -84,7 +93,7 @@ if not workspace:FindFirstChild(dummyName) then
 		return part
 	end
 
-	local origin = Vector3.new(-70, 0, 60)
+	local origin = MapConfig.DummyPosition
 	makePart("Base", Vector3.new(4, 0.5, 4), origin + Vector3.new(0, 0.25, 0), Color3.fromRGB(110, 80, 50))
 	local body = makePart("Body", Vector3.new(2.5, 4, 1.5), origin + Vector3.new(0, 2.5, 0), Color3.fromRGB(205, 170, 120))
 	makePart("Head", Vector3.new(1.8, 1.8, 1.8), origin + Vector3.new(0, 5.4, 0), Color3.fromRGB(205, 170, 120), Enum.PartType.Ball)
