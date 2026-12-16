@@ -76,8 +76,9 @@ local function findByName(list, name)
 	return nil
 end
 
-local function notify(player: Player, text: string)
-	notifyRemote:FireClient(player, text)
+-- kind: nil = обычное (красное, для ошибок), "good" = зелёное, "gem" = голубое (алмазы)
+local function notify(player: Player, text: string, kind: string?)
+	notifyRemote:FireClient(player, text, kind)
 end
 
 -- Чтобы одно и то же сообщение не спамило каждые 0.1 сек
@@ -315,11 +316,46 @@ local function catchGhost(player: Player, ghost: Model)
 		data.Index[indexKey] = true
 		local reward = math.floor(rarity.Income * GhostConfig.DiscoveryRewardMult)
 		data.Money += reward
+
+		-- Алмазы за редкую запись и за полный набор вида
+		local gems = GhostConfig.DiscoveryDiamonds[rarity.Name] or 0
+		local complete = true
+		for _, r in ipairs(GhostConfig.Rarities) do
+			if not data.Index[typeName .. ":" .. r.Name] then
+				complete = false
+				break
+			end
+		end
+		if complete then
+			gems += GhostConfig.TypeCompleteDiamonds
+		end
+		data.Diamonds += gems
 		PlayerData.Publish(player)
-		notify(player, ("Новая запись в Индексе! +%d монет"):format(reward))
+
+		local text = ("Новая запись в Индексе! +%d монет"):format(reward)
+		if gems > 0 then
+			text ..= (", +%d ◆"):format(gems)
+		end
+		if complete then
+			text ..= " (полный набор вида!)"
+		end
+		notify(player, text, if gems > 0 then "gem" else "good")
 	end
 
 	local zone = GhostConfig.Zones[ghost:GetAttribute("Zone")]
+
+	-- Алмазы: редкая добыча при поимке (в событийных зонах шанс выше)
+	local drop = GhostConfig.DiamondDrops[rarity.Name]
+	if drop then
+		local chance = drop.Chance * (if zone and zone.DiamondMult then zone.DiamondMult else 1)
+		if math.random() < chance then
+			local amount = math.random(drop.Min, drop.Max)
+			data.Diamonds += amount
+			PlayerData.Publish(player)
+			notify(player, ("Выпали алмазы! +%d ◆"):format(amount), "gem")
+		end
+	end
+
 	local income = rarity.Income
 		* (if zone then zone.IncomeMult else 1)
 		* (if modifier then modifier.IncomeMult else 1)

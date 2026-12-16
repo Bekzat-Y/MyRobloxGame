@@ -1,6 +1,6 @@
 -- LocalScript: StarterPlayer > StarterPlayerScripts > ShopClient
--- Деньги на экране (внизу слева) и магазин с тремя вкладками:
---   "Улучшения" (за монеты), "Платное" (за Robux), "Скины" (за монеты или Robux).
+-- Деньги и алмазы на экране (внизу слева) и магазин с тремя вкладками:
+--   "Улучшения" (за монеты $ или алмазы ◆), "Платное" (за Robux, часть бонусов за алмазы), "Скины".
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,7 +14,7 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
 -- То, что сервер присылает о покупках
-local state = { Upgrades = {}, Passes = {}, Skins = { Classic = true }, Equipped = "Classic", LuckLeft = 0 }
+local state = { Upgrades = {}, Passes = {}, Skins = { Classic = true }, Equipped = "Classic", LuckLeft = 0, IncomeLeft = 0 }
 local currentTab = "Upgrades"
 
 -- ===== Вспомогательное =====
@@ -39,8 +39,28 @@ end
 
 local GREEN = Color3.fromRGB(60, 160, 90)
 local ROBUX_GREEN = Color3.fromRGB(0, 150, 80)
+local GEM_BLUE = Color3.fromRGB(50, 125, 225)
+local GEM_TEXT = Color3.fromRGB(130, 210, 255)
 local GRAY = Color3.fromRGB(90, 95, 115)
 local BLUE = Color3.fromRGB(45, 70, 130)
+
+local function money(): number
+	return player:GetAttribute("Money") or 0
+end
+local function diamonds(): number
+	return player:GetAttribute("Diamonds") or 0
+end
+
+-- Кнопки оплаты: каждая = { Text, Color, OnClick }
+local function coinButton(cost: number, onClick: () -> ())
+	return { Text = "$" .. formatNumber(cost), Color = if money() >= cost then GREEN else GRAY, OnClick = onClick }
+end
+local function gemButton(cost: number, onClick: () -> ())
+	return { Text = "◆ " .. formatNumber(cost), Color = if diamonds() >= cost then GEM_BLUE else GRAY, OnClick = onClick }
+end
+local function robuxButton(price: number, onClick: () -> ())
+	return { Text = "R$ " .. price, Color = ROBUX_GREEN, OnClick = onClick }
+end
 
 -- ===== Интерфейс =====
 local screen = Instance.new("ScreenGui")
@@ -48,30 +68,27 @@ screen.Name = "ShopGui"
 screen.ResetOnSpawn = false
 screen.Parent = playerGui
 
--- Деньги внизу слева
-local moneyLabel = Instance.new("TextLabel")
-moneyLabel.Position = UDim2.new(0, 14, 1, -92)
-moneyLabel.Size = UDim2.fromOffset(260, 44)
-moneyLabel.BackgroundTransparency = 1
-moneyLabel.Font = Enum.Font.FredokaOne
-moneyLabel.TextSize = 36
-moneyLabel.TextXAlignment = Enum.TextXAlignment.Left
-moneyLabel.TextColor3 = Color3.fromRGB(110, 235, 110)
-moneyLabel.TextStrokeTransparency = 0
-moneyLabel.Text = "$0"
-moneyLabel.Parent = screen
+local function hudLabel(yOffset: number, height: number, textSize: number, color: Color3): TextLabel
+	local label = Instance.new("TextLabel")
+	label.Position = UDim2.new(0, 14, 1, yOffset)
+	label.Size = UDim2.fromOffset(260, height)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.FredokaOne
+	label.TextSize = textSize
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextColor3 = color
+	label.TextStrokeTransparency = 0
+	label.Parent = screen
+	return label
+end
 
-local incomeLabel = Instance.new("TextLabel")
-incomeLabel.Position = UDim2.new(0, 14, 1, -48)
-incomeLabel.Size = UDim2.fromOffset(260, 28)
-incomeLabel.BackgroundTransparency = 1
-incomeLabel.Font = Enum.Font.FredokaOne
-incomeLabel.TextSize = 22
-incomeLabel.TextXAlignment = Enum.TextXAlignment.Left
-incomeLabel.TextColor3 = Color3.fromRGB(255, 230, 120)
-incomeLabel.TextStrokeTransparency = 0
+-- Внизу слева: алмазы, деньги, доход (Чувствительность над ними рисует TrainingClient)
+local diamondLabel = hudLabel(-172, 34, 28, GEM_TEXT)
+local moneyLabel = hudLabel(-92, 44, 36, Color3.fromRGB(110, 235, 110))
+local incomeLabel = hudLabel(-48, 28, 22, Color3.fromRGB(255, 230, 120))
+diamondLabel.Text = "◆ 0"
+moneyLabel.Text = "$0"
 incomeLabel.Text = "+0/сек"
-incomeLabel.Parent = screen
 
 -- Кнопка магазина (слева, над кнопкой мешка)
 local openButton = Instance.new("TextButton")
@@ -89,7 +106,7 @@ addCorner(openButton, 10)
 local panel = Instance.new("Frame")
 panel.AnchorPoint = Vector2.new(0.5, 0.5)
 panel.Position = UDim2.fromScale(0.5, 0.5)
-panel.Size = UDim2.fromOffset(520, 500)
+panel.Size = UDim2.fromOffset(540, 520)
 panel.BackgroundColor3 = Color3.fromRGB(25, 28, 45)
 panel.Visible = false
 panel.Parent = screen
@@ -120,15 +137,15 @@ addCorner(closeButton, 8)
 -- Вкладки
 local TABS = {
 	{ Id = "Upgrades", Text = "Улучшения" },
-	{ Id = "Paid", Text = "Платное" },
+	{ Id = "Paid", Text = "Бонусы" },
 	{ Id = "Skins", Text = "Скины" },
 }
 local tabButtons = {}
 
 for i, tab in ipairs(TABS) do
 	local button = Instance.new("TextButton")
-	button.Size = UDim2.fromOffset(156, 36)
-	button.Position = UDim2.fromOffset(12 + (i - 1) * 166, 56)
+	button.Size = UDim2.fromOffset(160, 36)
+	button.Position = UDim2.fromOffset(12 + (i - 1) * 170, 52)
 	button.Font = Enum.Font.FredokaOne
 	button.TextSize = 18
 	button.TextColor3 = Color3.new(1, 1, 1)
@@ -138,9 +155,21 @@ for i, tab in ipairs(TABS) do
 	tabButtons[tab.Id] = button
 end
 
+-- Подсказка про алмазы
+local hint = Instance.new("TextLabel")
+hint.Position = UDim2.fromOffset(16, 92)
+hint.Size = UDim2.new(1, -32, 0, 20)
+hint.BackgroundTransparency = 1
+hint.Font = Enum.Font.GothamMedium
+hint.TextSize = 13
+hint.TextXAlignment = Enum.TextXAlignment.Left
+hint.TextColor3 = GEM_TEXT
+hint.Text = "◆ Алмазы добыть трудно: редкие призраки, новые записи Индекса, события. Их можно тратить вместо монет."
+hint.Parent = panel
+
 local list = Instance.new("ScrollingFrame")
-list.Position = UDim2.fromOffset(12, 102)
-list.Size = UDim2.new(1, -24, 1, -114)
+list.Position = UDim2.fromOffset(12, 118)
+list.Size = UDim2.new(1, -24, 1, -130)
 list.BackgroundTransparency = 1
 list.BorderSizePixel = 0
 list.ScrollBarThickness = 6
@@ -153,13 +182,10 @@ layout.Padding = UDim.new(0, 6)
 layout.SortOrder = Enum.SortOrder.LayoutOrder
 layout.Parent = list
 
--- ===== Строки =====
--- swatch = цветной квадратик слева (для скинов)
-local function makeRow(order: number, nameText: string, nameColor: Color3, infoText: string,
-	buttonText: string, buttonColor: Color3, onClick: (() -> ())?, swatch: Color3?)
-
+-- ===== Строка с одной или двумя кнопками оплаты (swatch = цветной квадрат слева) =====
+local function makeRow(order: number, nameText: string, nameColor: Color3, infoText: string, buttons, swatch: Color3?)
 	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -8, 0, 62)
+	row.Size = UDim2.new(1, -8, 0, 66)
 	row.BackgroundColor3 = Color3.fromRGB(40, 44, 70)
 	row.LayoutOrder = order
 	row.Parent = list
@@ -168,7 +194,7 @@ local function makeRow(order: number, nameText: string, nameColor: Color3, infoT
 	local leftPad = 12
 	if swatch then
 		local box = Instance.new("Frame")
-		box.Position = UDim2.fromOffset(12, 15)
+		box.Position = UDim2.fromOffset(12, 17)
 		box.Size = UDim2.fromOffset(32, 32)
 		box.BackgroundColor3 = swatch
 		box.Parent = row
@@ -178,7 +204,7 @@ local function makeRow(order: number, nameText: string, nameColor: Color3, infoT
 
 	local nameLabel = Instance.new("TextLabel")
 	nameLabel.Position = UDim2.fromOffset(leftPad, 5)
-	nameLabel.Size = UDim2.new(1, -leftPad - 130, 0, 24)
+	nameLabel.Size = UDim2.new(1, -leftPad - 136, 0, 24)
 	nameLabel.BackgroundTransparency = 1
 	nameLabel.Font = Enum.Font.FredokaOne
 	nameLabel.TextSize = 18
@@ -189,7 +215,7 @@ local function makeRow(order: number, nameText: string, nameColor: Color3, infoT
 
 	local infoLabel = Instance.new("TextLabel")
 	infoLabel.Position = UDim2.fromOffset(leftPad, 30)
-	infoLabel.Size = UDim2.new(1, -leftPad - 130, 0, 28)
+	infoLabel.Size = UDim2.new(1, -leftPad - 136, 0, 32)
 	infoLabel.BackgroundTransparency = 1
 	infoLabel.Font = Enum.Font.GothamMedium
 	infoLabel.TextSize = 13
@@ -200,44 +226,61 @@ local function makeRow(order: number, nameText: string, nameColor: Color3, infoT
 	infoLabel.Text = infoText
 	infoLabel.Parent = row
 
-	local button = Instance.new("TextButton")
-	button.AnchorPoint = Vector2.new(1, 0.5)
-	button.Position = UDim2.new(1, -10, 0.5, 0)
-	button.Size = UDim2.fromOffset(112, 38)
-	button.BackgroundColor3 = buttonColor
-	button.Font = Enum.Font.FredokaOne
-	button.TextSize = 16
-	button.TextColor3 = Color3.new(1, 1, 1)
-	button.Text = buttonText
-	button.Parent = row
-	addCorner(button, 8)
+	-- Одна кнопка по центру, две кнопки друг над другом
+	local count = #buttons
+	for i, info in ipairs(buttons) do
+		local button = Instance.new("TextButton")
+		button.AnchorPoint = Vector2.new(1, 0)
+		button.Size = UDim2.fromOffset(120, if count == 1 then 40 else 28)
+		button.Position = if count == 1 then UDim2.new(1, -10, 0.5, -20) else UDim2.new(1, -10, 0, 4 + (i - 1) * 32)
+		button.BackgroundColor3 = info.Color
+		button.Font = Enum.Font.FredokaOne
+		button.TextSize = if count == 1 then 16 else 14
+		button.TextColor3 = Color3.new(1, 1, 1)
+		button.Text = info.Text
+		button.Parent = row
+		addCorner(button, 8)
+		if info.OnClick then
+			button.Activated:Connect(info.OnClick)
+		end
+	end
+end
 
-	if onClick then
-		button.Activated:Connect(onClick)
+local function disabledButton(text: string)
+	return { Text = text, Color = GRAY }
+end
+
+local function send(action: string, id: string)
+	return function()
+		shopAction:FireServer(action, id)
 	end
 end
 
 -- ===== Отрисовка вкладок =====
 local lastAffordSignature = ""
 
--- Строка вида "1011": какие покупки за монеты сейчас доступны (чтобы не перерисовывать зря)
+-- Строка вида "1011": что из покупок за монеты и алмазы сейчас доступно (чтобы не перерисовывать зря)
 local function affordSignature(): string
-	local money = player:GetAttribute("Money") or 0
 	local parts = {}
 	for _, up in ipairs(GhostConfig.Upgrades) do
 		local level = state.Upgrades[up.Id] or 0
-		table.insert(parts, (level < up.MaxLevel and money >= GhostConfig.UpgradeCost(up, level)) and "1" or "0")
+		table.insert(parts, (level < up.MaxLevel and money() >= GhostConfig.UpgradeCost(up, level)) and "1" or "0")
+		table.insert(parts, (level < up.MaxLevel and diamonds() >= GhostConfig.UpgradeDiamondCost(up, level)) and "1" or "0")
 	end
 	for _, skin in ipairs(GhostConfig.Skins) do
-		if skin.Currency == "coins" and not state.Skins[skin.Id] then
-			table.insert(parts, money >= skin.Price and "1" or "0")
+		if not state.Skins[skin.Id] then
+			table.insert(parts, (skin.Currency == "coins" and money() >= skin.Price) and "1" or "0")
+			local gemPrice = if skin.Currency == "diamonds" then skin.Price else skin.DiamondPrice
+			table.insert(parts, (gemPrice and diamonds() >= gemPrice) and "1" or "0")
 		end
+	end
+	for _, product in ipairs(GhostConfig.Products) do
+		table.insert(parts, (product.DiamondPrice and diamonds() >= product.DiamondPrice) and "1" or "0")
 	end
 	return table.concat(parts)
 end
 
 local function renderUpgrades()
-	local money = player:GetAttribute("Money") or 0
 	for i, up in ipairs(GhostConfig.Upgrades) do
 		local level = state.Upgrades[up.Id] or 0
 		local nameText = ("%s   ур. %d/%d"):format(up.DisplayName, level, up.MaxLevel)
@@ -245,16 +288,13 @@ local function renderUpgrades()
 
 		if level >= up.MaxLevel then
 			makeRow(i, nameText, Color3.new(1, 1, 1), ("%s\nСейчас: %s"):format(up.Description, current),
-				"МАКС", GRAY, nil)
+				{ disabledButton("МАКС") })
 		else
 			local nextValue = up.Format:format(GhostConfig.UpgradeValue(up.Id, level + 1))
-			local cost = GhostConfig.UpgradeCost(up, level)
-			makeRow(i, nameText, Color3.new(1, 1, 1),
-				("%s\n%s → %s"):format(up.Description, current, nextValue),
-				"$" .. formatNumber(cost), if money >= cost then GREEN else GRAY,
-				function()
-					shopAction:FireServer("Upgrade", up.Id)
-				end)
+			makeRow(i, nameText, Color3.new(1, 1, 1), ("%s\n%s → %s"):format(up.Description, current, nextValue), {
+				coinButton(GhostConfig.UpgradeCost(up, level), send("Upgrade", up.Id)),
+				gemButton(GhostConfig.UpgradeDiamondCost(up, level), send("UpgradeDiamonds", up.Id)),
+			})
 		end
 	end
 end
@@ -264,57 +304,52 @@ local function renderPaid()
 	for _, pass in ipairs(GhostConfig.Passes) do
 		order += 1
 		if state.Passes[pass.Id] then
-			makeRow(order, pass.DisplayName, Color3.fromRGB(255, 220, 90), pass.Description, "Куплено", GRAY, nil)
+			makeRow(order, pass.DisplayName, Color3.fromRGB(255, 220, 90), pass.Description, { disabledButton("Куплено") })
 		else
 			makeRow(order, pass.DisplayName, Color3.fromRGB(255, 220, 90), pass.Description,
-				"R$ " .. pass.Price, ROBUX_GREEN,
-				function()
-					shopAction:FireServer("BuyPass", pass.Id)
-				end)
+				{ robuxButton(pass.Price, send("BuyPass", pass.Id)) })
 		end
 	end
+
 	for _, product in ipairs(GhostConfig.Products) do
 		order += 1
 		local info = product.Description
 		if product.Kind == "Luck" and state.LuckLeft > 0 then
 			info ..= (" (активно ещё ~%d мин)"):format(math.ceil(state.LuckLeft / 60))
+		elseif product.Kind == "Income" and state.IncomeLeft > 0 then
+			info ..= (" (активно ещё ~%d мин)"):format(math.ceil(state.IncomeLeft / 60))
 		end
-		makeRow(order, product.DisplayName, Color3.fromRGB(120, 220, 255), info,
-			"R$ " .. product.Price, ROBUX_GREEN,
-			function()
-				shopAction:FireServer("BuyProduct", product.Id)
-			end)
+
+		local color = if product.Kind == "Diamonds" then GEM_TEXT else Color3.fromRGB(120, 220, 255)
+		local buttons = { robuxButton(product.Price, send("BuyProduct", product.Id)) }
+		if product.DiamondPrice then
+			table.insert(buttons, gemButton(product.DiamondPrice, send("BuyProductDiamonds", product.Id)))
+		end
+		makeRow(order, product.DisplayName, color, info, buttons)
 	end
 end
 
 local function renderSkins()
-	local money = player:GetAttribute("Money") or 0
 	for i, skin in ipairs(GhostConfig.Skins) do
 		local owned = state.Skins[skin.Id]
-		local infoText
-		if owned then
-			infoText = "Куплено"
-		elseif skin.Currency == "coins" then
-			infoText = "Цена: $" .. formatNumber(skin.Price)
-		else
-			infoText = "Цена: R$ " .. skin.Price
-		end
 
 		if state.Equipped == skin.Id then
-			makeRow(i, skin.DisplayName, skin.BeamColor, "Надето сейчас", "Надето", GRAY, nil, skin.BeamColor)
+			makeRow(i, skin.DisplayName, skin.BeamColor, "Надето сейчас", { disabledButton("Надето") }, skin.BeamColor)
 		elseif owned then
-			makeRow(i, skin.DisplayName, skin.BeamColor, infoText, "Надеть", BLUE,
-				function()
-					shopAction:FireServer("EquipSkin", skin.Id)
-				end, skin.BeamColor)
+			makeRow(i, skin.DisplayName, skin.BeamColor, "Куплено", { { Text = "Надеть", Color = BLUE, OnClick = send("EquipSkin", skin.Id) } }, skin.BeamColor)
 		else
-			local isRobux = skin.Currency == "robux"
-			local buttonText = if isRobux then "R$ " .. skin.Price else "$" .. formatNumber(skin.Price)
-			local buttonColor = if isRobux then ROBUX_GREEN elseif money >= skin.Price then GREEN else GRAY
-			makeRow(i, skin.DisplayName, skin.BeamColor, infoText, buttonText, buttonColor,
-				function()
-					shopAction:FireServer("BuySkin", skin.Id)
-				end, skin.BeamColor)
+			local buttons = {}
+			if skin.Currency == "coins" then
+				table.insert(buttons, coinButton(skin.Price, send("BuySkin", skin.Id)))
+			elseif skin.Currency == "robux" then
+				table.insert(buttons, robuxButton(skin.Price, send("BuySkin", skin.Id)))
+			elseif skin.Currency == "diamonds" then
+				table.insert(buttons, gemButton(skin.Price, send("BuySkin", skin.Id)))
+			end
+			if skin.DiamondPrice then
+				table.insert(buttons, gemButton(skin.DiamondPrice, send("BuySkinDiamonds", skin.Id)))
+			end
+			makeRow(i, skin.DisplayName, skin.BeamColor, "Скин для фонаря: меняет цвет фонаря и луча", buttons, skin.BeamColor)
 		end
 	end
 end
@@ -355,20 +390,24 @@ shopUpdate.OnClientEvent:Connect(function(newState)
 	end
 end)
 
-local function updateMoneyHud()
-	moneyLabel.Text = "$" .. formatNumber(player:GetAttribute("Money") or 0)
+local function updateHud()
+	diamondLabel.Text = "◆ " .. formatNumber(diamonds())
+	moneyLabel.Text = "$" .. formatNumber(money())
 	incomeLabel.Text = ("+%s/сек"):format(formatNumber(player:GetAttribute("IncomePerSec") or 0))
 end
 
-player:GetAttributeChangedSignal("Money"):Connect(function()
-	updateMoneyHud()
+local function onBalanceChanged()
+	updateHud()
 	-- Перерисовываем магазин, только если изменилось, что можно купить
 	if panel.Visible and affordSignature() ~= lastAffordSignature then
 		render()
 	end
-end)
-player:GetAttributeChangedSignal("IncomePerSec"):Connect(updateMoneyHud)
-updateMoneyHud()
+end
+
+player:GetAttributeChangedSignal("Money"):Connect(onBalanceChanged)
+player:GetAttributeChangedSignal("Diamonds"):Connect(onBalanceChanged)
+player:GetAttributeChangedSignal("IncomePerSec"):Connect(updateHud)
+updateHud()
 
 openButton.Activated:Connect(function()
 	panel.Visible = not panel.Visible

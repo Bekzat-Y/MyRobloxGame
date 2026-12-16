@@ -55,7 +55,7 @@ while true do
 	if activeId ~= lastActiveId then
 		if active and not firstRun then
 			notifyRemote:FireAllClients(("Началось событие: %s! Удача x%s, открыта особая зона."):format(
-				active.DisplayName, tostring(active.LuckMult or 1)))
+				active.DisplayName, tostring(active.LuckMult or 1)), "good")
 		end
 		lastActiveId = activeId
 	end

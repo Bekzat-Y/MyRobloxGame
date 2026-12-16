@@ -77,7 +77,7 @@ hint.Font = Enum.Font.GothamMedium
 hint.TextSize = 14
 hint.TextColor3 = Color3.fromRGB(160, 170, 200)
 hint.TextXAlignment = Enum.TextXAlignment.Left
-hint.Text = "Лови разные виды и редкости: за каждую новую запись дают монеты"
+hint.Text = "Новая запись = монеты. Редкие записи (от Rare) и полный набор вида дают ещё и алмазы ◆"
 hint.Parent = panel
 
 local list = Instance.new("ScrollingFrame")

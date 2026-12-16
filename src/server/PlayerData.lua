@@ -15,8 +15,11 @@ local AUTOSAVE_INTERVAL = 60
 -- Чтобы проверить сохранение: включи Game Settings > Security > Enable Studio Access to API Services,
 -- сохрани игру в Roblox и поставь true.
 local USE_DATASTORE_IN_STUDIO = false
+-- В Studio (без сохранения) игрок начинает с таким числом алмазов, чтобы можно было проверить покупки.
+-- На настоящем сервере не действует. Поставь 0, чтобы выключить.
+local STUDIO_TEST_DIAMONDS = 100
 -- Что сохраняется между заходами (остальное живёт только в текущей сессии)
-local PERSISTENT_KEYS = { "Money", "Upgrades", "Skins", "EquippedSkin", "Bag", "Pad", "NextId", "Receipts", "Sensitivity", "Index" }
+local PERSISTENT_KEYS = { "Money", "Upgrades", "Skins", "EquippedSkin", "Bag", "Pad", "NextId", "Receipts", "Sensitivity", "Index", "TutorialStep", "Diamonds" }
 
 local store = DataStoreService:GetDataStore(STORE_NAME)
 
@@ -38,6 +41,8 @@ local function defaultPersistent()
 		NextId = 1,
 		Sensitivity = 0, -- "Чувствительность": качается на манекене, открывает дальние зоны
 		Index = {},      -- что уже поймано: ключи вида "Angel:Rare"
+		Diamonds = 0,    -- алмазы: вторая валюта, добыть трудно
+		TutorialStep = 1, -- на каком шаге обучения игрок (после последнего шага обучение закончено)
 		Receipts = {}, -- номера обработанных покупок за Robux (защита от двойной выдачи)
 	}
 end
@@ -85,6 +90,10 @@ local function loadProfile(player: Player)
 	data.Weapon = GhostConfig.DefaultWeapon
 	data.Passes = {}          -- купленные привилегии (проверяются при входе)
 	data.LuckBoostUntil = 0   -- до какого времени (os.time) действует зелье удачи
+	data.IncomeBoostUntil = 0 -- до какого времени действует двойной доход
+	if skipStore then
+		data.Diamonds = STUDIO_TEST_DIAMONDS
+	end
 	return data
 end
 
@@ -146,6 +155,11 @@ function PlayerData.GetStats(player: Player)
 		luck *= (potion and potion.LuckMult) or 1
 	end
 
+	if os.time() < (data.IncomeBoostUntil or 0) then
+		local boost = GhostConfig.GetProduct("CoinBoost")
+		incomeMult *= (boost and boost.IncomeMult) or 1
+	end
+
 	-- Во время события удача растёт у всех (EventService ставит атрибут)
 	local eventLuck = workspace:GetAttribute("EventLuck")
 	if eventLuck then
@@ -189,6 +203,8 @@ function PlayerData.Publish(player: Player)
 	player:SetAttribute("BreakAngle", stats.BreakAngle)
 	player:SetAttribute("Skin", data.EquippedSkin)
 	player:SetAttribute("Sensitivity", data.Sensitivity)
+	player:SetAttribute("TutorialStep", data.TutorialStep)
+	player:SetAttribute("Diamonds", data.Diamonds)
 end
 
 -- ===== СКИНЫ =====

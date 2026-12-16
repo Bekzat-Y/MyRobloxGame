@@ -256,11 +256,18 @@ toast.Parent = screen
 
 local toastToken = 0
 
-notifyRemote.OnClientEvent:Connect(function(text)
+notifyRemote.OnClientEvent:Connect(function(text, kind)
 	toastToken += 1
 	local myToken = toastToken
 
 	toast.Text = text
+	if kind == "good" then
+		toast.TextColor3 = Color3.fromRGB(120, 255, 160)
+	elseif kind == "gem" then
+		toast.TextColor3 = Color3.fromRGB(130, 210, 255)
+	else
+		toast.TextColor3 = Color3.fromRGB(255, 120, 120)
+	end
 	toast.TextTransparency = 0
 	toast.TextStrokeTransparency = 0
 

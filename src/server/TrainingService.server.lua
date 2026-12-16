@@ -167,7 +167,7 @@ trainingHit.OnServerEvent:Connect(function(player)
 	for _, zone in pairs(GhostConfig.Zones) do
 		local needed = zone.RequiredSensitivity or 0
 		if needed > 0 and before < needed and data.Sensitivity >= needed then
-			notifyRemote:FireClient(player, "Открыта зона: " .. (zone.DisplayName or "?") .. "!")
+			notifyRemote:FireClient(player, "Открыта зона: " .. (zone.DisplayName or "?") .. "!", "good")
 		end
 	end
 end)

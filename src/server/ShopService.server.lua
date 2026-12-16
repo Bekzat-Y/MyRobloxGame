@@ -42,8 +42,19 @@ local notifyRemote = getRemote("Notify")
 
 local syncBagEvent = ServerStorage:WaitForChild("SyncBagEvent") -- создаёт CatchService
 
-local function notify(player: Player, text: string)
-	notifyRemote:FireClient(player, text)
+-- kind: nil = обычное (красное), "good" = зелёное, "gem" = голубое (алмазы)
+local function notify(player: Player, text: string, kind: string?)
+	notifyRemote:FireClient(player, text, kind)
+end
+
+-- Списать алмазы. Возвращает true, если хватило.
+local function spendDiamonds(player: Player, data, amount: number): boolean
+	if data.Diamonds < amount then
+		notify(player, "Не хватает алмазов!")
+		return false
+	end
+	data.Diamonds -= amount
+	return true
 end
 
 -- Отправляем клиенту, что у него куплено
@@ -67,6 +78,7 @@ local function pushShop(player: Player)
 		Skins = skins,
 		Equipped = data.EquippedSkin,
 		LuckLeft = math.max(0, (data.LuckBoostUntil or 0) - os.time()),
+		IncomeLeft = math.max(0, (data.IncomeBoostUntil or 0) - os.time()),
 	})
 end
 
@@ -91,7 +103,7 @@ local function grantItem(player: Player, kind: string, itemId: string): boolean
 			return false
 		end
 		data.Passes[itemId] = true
-		notify(player, "Куплено: " .. pass.DisplayName)
+		notify(player, "Куплено: " .. pass.DisplayName, "good")
 
 	elseif kind == "Product" then
 		local product = GhostConfig.GetProduct(itemId)
@@ -101,10 +113,16 @@ local function grantItem(player: Player, kind: string, itemId: string): boolean
 		if product.Kind == "Coins" then
 			local amount = math.max(product.MinCoins, PlayerData.GetIncomePerSec(player) * 60 * product.Minutes)
 			data.Money += math.floor(amount)
-			notify(player, ("Получено %d монет!"):format(math.floor(amount)))
+			notify(player, ("Получено %d монет!"):format(math.floor(amount)), "good")
 		elseif product.Kind == "Luck" then
 			data.LuckBoostUntil = math.max(os.time(), data.LuckBoostUntil or 0) + product.Minutes * 60
-			notify(player, ("Зелье удачи x%d активно %d мин!"):format(product.LuckMult, product.Minutes))
+			notify(player, ("Зелье удачи x%d активно %d мин!"):format(product.LuckMult, product.Minutes), "good")
+		elseif product.Kind == "Income" then
+			data.IncomeBoostUntil = math.max(os.time(), data.IncomeBoostUntil or 0) + product.Minutes * 60
+			notify(player, ("Доход x%d на %d мин!"):format(product.IncomeMult, product.Minutes), "good")
+		elseif product.Kind == "Diamonds" then
+			data.Diamonds += product.Amount
+			notify(player, ("Получено %d ◆"):format(product.Amount), "gem")
 		end
 
 	elseif kind == "Skin" then
@@ -114,7 +132,7 @@ local function grantItem(player: Player, kind: string, itemId: string): boolean
 		end
 		data.Skins[itemId] = true
 		PlayerData.EquipSkin(player, itemId)
-		notify(player, "Скин получен: " .. skin.DisplayName)
+		notify(player, "Скин получен: " .. skin.DisplayName, "good")
 	end
 
 	refresh(player)
@@ -272,6 +290,44 @@ shopAction.OnServerEvent:Connect(function(player, action, id)
 			grantItem(player, "Skin", id)
 		elseif skin.Currency == "robux" then
 			purchaseWithRobux(player, "Skin", skin)
+		elseif skin.Currency == "diamonds" then
+			if spendDiamonds(player, data, skin.Price) then
+				grantItem(player, "Skin", id)
+			end
+		end
+
+	-- ===== ПОКУПКИ ЗА АЛМАЗЫ =====
+	elseif action == "UpgradeDiamonds" then
+		local upgrade = GhostConfig.GetUpgrade(id)
+		if not upgrade then
+			return
+		end
+		local level = data.Upgrades[id] or 0
+		if level >= upgrade.MaxLevel then
+			notify(player, "Максимальный уровень!")
+			return
+		end
+		if spendDiamonds(player, data, GhostConfig.UpgradeDiamondCost(upgrade, level)) then
+			data.Upgrades[id] = level + 1
+			refresh(player)
+		end
+
+	elseif action == "BuySkinDiamonds" then
+		local skin = GhostConfig.GetSkin(id)
+		if not skin or data.Skins[id] or not skin.DiamondPrice then
+			return
+		end
+		if spendDiamonds(player, data, skin.DiamondPrice) then
+			grantItem(player, "Skin", id)
+		end
+
+	elseif action == "BuyProductDiamonds" then
+		local product = GhostConfig.GetProduct(id)
+		if not product or not product.DiamondPrice then
+			return
+		end
+		if spendDiamonds(player, data, product.DiamondPrice) then
+			grantItem(player, "Product", id)
 		end
 
 	elseif action == "EquipSkin" then

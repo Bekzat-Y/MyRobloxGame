@@ -57,6 +57,7 @@ GhostConfig.Zones = {
 		RespawnTime = 3,
 		GhostStamina = 100,
 		IncomeMult = 50,
+		DiamondMult = 3, -- шанс алмазов в этой зоне втрое выше
 	},
 
 	-- Площадка выпуска: сюда игроки "бросают" сущностей из мешка, и они приносят монеты.
@@ -85,6 +86,40 @@ GhostConfig.Events = {
 	{ Id = "Blizzard", DisplayName = "Метель", Interval = 1800, Duration = 300, LuckMult = 2 },
 }
 
+-- ===== АЛМАЗЫ (вторая валюта, добыть трудно) =====
+-- 1) Выпадают при поимке: Chance = шанс (0.01 = 1%), сколько штук от Min до Max.
+--    В зонах с DiamondMult (например, снежная в событие) шанс умножается.
+GhostConfig.DiamondDrops = {
+	Uncommon = { Chance = 0.002, Min = 1, Max = 1 },
+	Rare = { Chance = 0.01, Min = 1, Max = 1 },
+	Epic = { Chance = 0.06, Min = 1, Max = 1 },
+	Legendary = { Chance = 0.3, Min = 1, Max = 3 },
+	Mythic = { Chance = 1, Min = 3, Max = 6 },
+}
+-- 2) За первую запись в Индексе (по редкости) и за полный набор одного вида
+GhostConfig.DiscoveryDiamonds = { Rare = 1, Epic = 3, Legendary = 8, Mythic = 20 }
+GhostConfig.TypeCompleteDiamonds = 30
+-- 3) Награда за шаги обучения (см. Diamonds у шага) и покупка за Robux (Products, Kind = "Diamonds")
+
+-- ===== ОБУЧЕНИЕ =====
+-- Шаги идут по порядку. Target: куда ведут стрелки ("Ghost" = ближайший призрак первой зоны,
+-- либо имя бруска или модели в Workspace). Reward = монеты за выполнение шага.
+-- Условия выполнения шагов описаны в TutorialService (по Id).
+GhostConfig.Tutorial = {
+	{ Id = "Catch", Title = "Поймай призрака",
+		Text = "Иди в Заброшенный сад (стрелки покажут дорогу), наведи фонарь на призрака и зажми левую кнопку мыши. На телефоне держи кнопку «ЛОВИ».",
+		Target = "Ghost", Reward = 100 },
+	{ Id = "Release", Title = "Выпусти его на площадку",
+		Text = "Открой мешок (клавиша B или кнопка слева) и нажми «Выпустить». Призрак полетит на синюю площадку и начнёт приносить монеты.",
+		Target = "ReleasePad", Reward = 150 },
+	{ Id = "Upgrade", Title = "Купи улучшение",
+		Text = "Монеты пошли! Открой «Магазин» слева и купи первое улучшение фонаря.",
+		Reward = 300 },
+	{ Id = "Train", Title = "Потренируйся на манекене",
+		Text = "Подойди к манекену, зажми E и кликай по экрану. Чувствительность открывает новые зоны: ангелы с 100, демоны с 1000.",
+		Target = "TrainingDummy", Reward = 500, Diamonds = 5 },
+}
+
 -- ===== ИНДЕКС =====
 -- За каждую НОВУЮ запись (тип + редкость) игрок получает: доход редкости * это число монет
 GhostConfig.DiscoveryRewardMult = 30
@@ -108,13 +143,14 @@ GhostConfig.Weapons = {
 
 -- ===== УЛУЧШЕНИЯ ФОНАРЯ (за монеты) =====
 -- Стоимость уровня: BaseCost * CostGrowth ^ текущий_уровень
+-- DiamondBase/DiamondGrowth: цена того же уровня в алмазах (альтернатива монетам).
 -- PerLevel: Damage = +доля от базового урона за уровень (0.3 = +30%), остальные = прибавка за уровень.
 GhostConfig.Upgrades = {
-	{ Id = "Damage", DisplayName = "Урон фонаря",        Description = "Быстрее ловит сущностей", MaxLevel = 25, BaseCost = 100, CostGrowth = 1.45, PerLevel = 0.3, Format = "%.1f урона/сек" },
-	{ Id = "Range",  DisplayName = "Дальность луча",     Description = "Дотягивается дальше",     MaxLevel = 10, BaseCost = 150, CostGrowth = 1.6,  PerLevel = 4,   Format = "%.0f м" },
-	{ Id = "Grip",   DisplayName = "Устойчивость захвата", Description = "Труднее сорвать, можно сильнее отводить мышь", MaxLevel = 10, BaseCost = 200, CostGrowth = 1.6, PerLevel = 2, Format = "%.0f°" },
-	{ Id = "Bag",    DisplayName = "Размер мешка",       Description = "Больше сущностей с собой", MaxLevel = 10, BaseCost = 250, CostGrowth = 1.7,  PerLevel = 2,   Format = "%.0f мест" },
-	{ Id = "Pad",    DisplayName = "Слоты площадки",     Description = "Больше сущностей приносят монеты", MaxLevel = 15, BaseCost = 400, CostGrowth = 1.8, PerLevel = 1, Format = "%.0f мест" },
+	{ Id = "Damage", DiamondBase = 3, DiamondGrowth = 1.35, DisplayName = "Урон фонаря",        Description = "Быстрее ловит сущностей", MaxLevel = 25, BaseCost = 100, CostGrowth = 1.45, PerLevel = 0.3, Format = "%.1f урона/сек" },
+	{ Id = "Range",  DiamondBase = 2, DiamondGrowth = 1.4, DisplayName = "Дальность луча",     Description = "Дотягивается дальше",     MaxLevel = 10, BaseCost = 150, CostGrowth = 1.6,  PerLevel = 4,   Format = "%.0f м" },
+	{ Id = "Grip",   DiamondBase = 3, DiamondGrowth = 1.4, DisplayName = "Устойчивость захвата", Description = "Труднее сорвать, можно сильнее отводить мышь", MaxLevel = 10, BaseCost = 200, CostGrowth = 1.6, PerLevel = 2, Format = "%.0f°" },
+	{ Id = "Bag",    DiamondBase = 4, DiamondGrowth = 1.45, DisplayName = "Размер мешка",       Description = "Больше сущностей с собой", MaxLevel = 10, BaseCost = 250, CostGrowth = 1.7,  PerLevel = 2,   Format = "%.0f мест" },
+	{ Id = "Pad",    DiamondBase = 6, DiamondGrowth = 1.5, DisplayName = "Слоты площадки",     Description = "Больше сущностей приносят монеты", MaxLevel = 15, BaseCost = 400, CostGrowth = 1.8, PerLevel = 1, Format = "%.0f мест" },
 }
 
 -- ===== ПЛАТНЫЕ ТОВАРЫ (Robux) =====
@@ -131,30 +167,41 @@ GhostConfig.Passes = {
 -- Разовые покупки (можно покупать много раз)
 GhostConfig.Products = {
 	{ Id = "CoinPack",   DisplayName = "Пачка монет",     Description = "Сразу 15 минут твоего дохода (минимум 5000)", ProductId = 0, Price = 49, Kind = "Coins", Minutes = 15, MinCoins = 5000 },
-	{ Id = "LuckPotion", DisplayName = "Зелье удачи x5",  Description = "Удача x5 на 10 минут",                        ProductId = 0, Price = 79, Kind = "Luck",  Minutes = 10, LuckMult = 5 },
+	{ Id = "LuckPotion", DisplayName = "Зелье удачи x5",  Description = "Удача x5 на 10 минут",                        ProductId = 0, Price = 79, DiamondPrice = 25, Kind = "Luck", Minutes = 10, LuckMult = 5 },
+	{ Id = "CoinBoost",  DisplayName = "Двойной доход",   Description = "Доход со всех сущностей x2 на 15 минут",      ProductId = 0, Price = 59, DiamondPrice = 20, Kind = "Income", Minutes = 15, IncomeMult = 2 },
+	{ Id = "Diamonds50", DisplayName = "50 алмазов",      Description = "Алмазы для улучшений, скинов и бонусов",      ProductId = 0, Price = 79,  Kind = "Diamonds", Amount = 50 },
+	{ Id = "Diamonds200", DisplayName = "200 алмазов",    Description = "Выгоднее: на 25% больше за Robux",             ProductId = 0, Price = 239, Kind = "Diamonds", Amount = 200 },
 }
 
 -- ===== СКИНЫ ФОНАРЯ =====
--- Currency: "free" (бесплатный), "coins" (за монеты), "robux" (за Robux, нужен ProductId).
+-- Currency: "free" (бесплатный), "coins" (за монеты), "robux" (за Robux, нужен ProductId), "diamonds" (только за алмазы).
+-- DiamondPrice (необязательно): то же можно купить за алмазы.
 GhostConfig.Skins = {
 	{ Id = "Classic", DisplayName = "Классика", Currency = "free",
 		BodyColor = Color3.fromRGB(60, 65, 80), BodyMaterial = Enum.Material.Metal,
 		LensColor = Color3.fromRGB(120, 220, 255), BeamColor = Color3.fromRGB(120, 220, 255) },
-	{ Id = "Emerald", DisplayName = "Изумруд", Currency = "coins", Price = 2000,
+	{ Id = "Emerald", DisplayName = "Изумруд", Currency = "coins", Price = 2000, DiamondPrice = 8,
 		BodyColor = Color3.fromRGB(20, 90, 60), BodyMaterial = Enum.Material.SmoothPlastic,
 		LensColor = Color3.fromRGB(80, 255, 150), BeamColor = Color3.fromRGB(80, 255, 150) },
-	{ Id = "Lava", DisplayName = "Лава", Currency = "coins", Price = 25000,
+	{ Id = "Lava", DisplayName = "Лава", Currency = "coins", Price = 25000, DiamondPrice = 40,
 		BodyColor = Color3.fromRGB(60, 20, 10), BodyMaterial = Enum.Material.Basalt,
 		LensColor = Color3.fromRGB(255, 120, 30), BeamColor = Color3.fromRGB(255, 130, 40) },
-	{ Id = "Gold", DisplayName = "Золото", Currency = "robux", Price = 99, ProductId = 0,
+	{ Id = "Gold", DisplayName = "Золото", Currency = "robux", Price = 99, DiamondPrice = 120, ProductId = 0,
 		BodyColor = Color3.fromRGB(205, 165, 45), BodyMaterial = Enum.Material.Metal,
 		LensColor = Color3.fromRGB(255, 235, 130), BeamColor = Color3.fromRGB(255, 225, 100) },
-	{ Id = "Galaxy", DisplayName = "Космос", Currency = "robux", Price = 149, ProductId = 0,
+	{ Id = "Galaxy", DisplayName = "Космос", Currency = "robux", Price = 149, DiamondPrice = 200, ProductId = 0,
 		BodyColor = Color3.fromRGB(30, 20, 70), BodyMaterial = Enum.Material.SmoothPlastic,
 		LensColor = Color3.fromRGB(190, 120, 255), BeamColor = Color3.fromRGB(190, 120, 255) },
-	{ Id = "Rainbow", DisplayName = "Радуга", Currency = "robux", Price = 249, ProductId = 0, Rainbow = true,
+	{ Id = "Rainbow", DisplayName = "Радуга", Currency = "robux", Price = 249, DiamondPrice = 350, ProductId = 0, Rainbow = true,
 		BodyColor = Color3.fromRGB(240, 240, 250), BodyMaterial = Enum.Material.SmoothPlastic,
 		LensColor = Color3.fromRGB(255, 120, 200), BeamColor = Color3.fromRGB(255, 120, 200) },
+	-- Скины только за алмазы
+	{ Id = "Crystal", DisplayName = "Кристалл", Currency = "diamonds", Price = 60,
+		BodyColor = Color3.fromRGB(170, 225, 255), BodyMaterial = Enum.Material.Glass,
+		LensColor = Color3.fromRGB(120, 230, 255), BeamColor = Color3.fromRGB(120, 230, 255) },
+	{ Id = "Amethyst", DisplayName = "Аметист", Currency = "diamonds", Price = 150,
+		BodyColor = Color3.fromRGB(120, 60, 190), BodyMaterial = Enum.Material.Glass,
+		LensColor = Color3.fromRGB(215, 130, 255), BeamColor = Color3.fromRGB(215, 130, 255) },
 }
 
 -- ===== РЕДКОСТИ =====
@@ -196,6 +243,11 @@ function GhostConfig.GetSkin(id: string) return findById(GhostConfig.Skins, id) 
 -- Цена следующего уровня улучшения (level = текущий уровень)
 function GhostConfig.UpgradeCost(upgrade, level: number): number
 	return math.floor(upgrade.BaseCost * upgrade.CostGrowth ^ level + 0.5)
+end
+
+-- Цена следующего уровня улучшения в алмазах
+function GhostConfig.UpgradeDiamondCost(upgrade, level: number): number
+	return math.max(1, math.floor(upgrade.DiamondBase * upgrade.DiamondGrowth ^ level + 0.5))
 end
 
 -- Значение характеристики на заданном уровне улучшения
